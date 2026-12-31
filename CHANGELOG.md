@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.2](https://github.com/formulavize/renderer-minimal-formulavize/compare/v1.0.1...v1.0.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ci:** add npm publish ci and trigger initial publish ([#5](https://github.com/formulavize/renderer-minimal-formulavize/issues/5)) ([1315f36](https://github.com/formulavize/renderer-minimal-formulavize/commit/1315f360831b55e2da2818e7910dfb838dcefe0b))
+
 ## [1.0.1](https://github.com/formulavize/renderer-minimal-formulavize/compare/v1.0.0...v1.0.1) (2026-12-02)
 
 
