@@ -96,8 +96,10 @@ anything that is not a relative or absolute path, so no dependency or peer is
 ever bundled in.
 
 Types come from `vue-tsc`, not `tsc` — plain `tsc` cannot read a `.vue` file.
-It emits `MinimalExampleRenderer.vue.d.ts`, which is what `dist/index.d.ts`
-resolves its component import against.
+It emits `MinimalExampleRenderer.vue.d.ts`. No other declaration imports it:
+`dist/index.d.ts` types the component only as part of `RendererPlugin`. It pins
+`typescript` to 6; see "Pending: replace vue-tsc with `@vue/content-mapper`"
+below.
 
 ### Inlining the SFC styles
 
@@ -118,6 +120,89 @@ de-duplication marker is needed; the `attributes` option only labels the
 `build.cssCodeSplit` to `true`; that is required by relative injection and is
 expected. **If you add a second SFC, re-check that the DOM-free entry points
 stayed DOM-free** (`grep document dist/meta.js` should find nothing).
+
+## Pending: replace vue-tsc with `@vue/content-mapper`
+
+`typescript` is held at `^6`, and **ncu proposes `^7` on every run: reject it**
+until the steps below are taken. `vue-tsc` 3 loads `typescript/lib/tsc`, which
+TypeScript 7 no longer ships, so `build:types` fails with
+`ERR_PACKAGE_PATH_NOT_EXPORTED` (its `typescript: >=5.0.0` peer range does not
+say so). Its replacement is `@vue/content-mapper`, Vue language tools v4: a
+TypeScript 7.1 content mapper that `tsc` itself loads, so there is no wrapper
+binary any more.
+
+### When to do it
+
+ncu does not report `@vue/content-mapper`, since it is not a dependency yet.
+When ncu offers `typescript` 7, check it by hand:
+
+```sh
+npm view @vue/content-mapper dist-tags
+```
+
+Act once `latest` is a 4.x **without** a prerelease suffix — at the time of
+writing, `latest` points at `4.0.0-alpha.0`, so the tag alone is not proof —
+and vuejs/language-tools#6170, the v4 PR, has merged. Re-read the package
+README's "Configuration" section first: it states the TypeScript and Node
+versions it needs (7.1 or later, and Node 20.19 or 22.12 or later, as of
+alpha.21).
+
+### Steps
+
+1. `pnpm remove vue-tsc`, then
+   `pnpm add -D typescript@^7 @vue/content-mapper@^4`.
+2. In `tsconfig.json`, beside `compilerOptions` (not inside it), add:
+
+   ```jsonc
+   "contentMappers": [
+     { "package": "@vue/content-mapper", "extensions": [".vue"], "include": ["src/**/*"] }
+   ]
+   ```
+
+   `tsconfig.build.json` inherits it through `extends`. `include` keeps a
+   dependency's compiled `.vue` files out of the mapper, which the README warns
+   would otherwise hide types that only their declarations export.
+
+3. Change `build:types` to `tsc --runExternalCode -p tsconfig.build.json`. The
+   flag is what lets `tsc` run the mapper, which is code from `node_modules`
+   executing inside the type checker.
+4. Update the docs that name `vue-tsc`: the `build:types` line under "Build and
+   test commands", the "Types come from `vue-tsc`" paragraph in "Build
+   details", and the build line in `README.md`. Then delete this section.
+
+### What changes in `dist/`
+
+The component's declaration is emitted as `MinimalExampleRenderer.d.vue.ts`
+rather than `MinimalExampleRenderer.vue.d.ts`. Nothing else should notice: no
+other `.d.ts` in `dist/` references it (the component is compiled into
+`index.js` and typed through the public API), and no
+`MinimalExampleRenderer.vue.js` exists, so the `"./*"` subpath never made `.vue`
+importable at runtime. A TypeScript consumer importing the `.vue` file directly
+would need `allowArbitraryExtensions` (TS6263), and none does. The component's
+type gains a `__VLS_helpers` intersection for fallthrough attributes; the other
+declaration files are unchanged.
+
+### Verifying
+
+```sh
+pnpm build && pnpm test && pnpm test:format
+pnpm exec tsc --runExternalCode -p tsconfig.json --noEmit   # tests included
+```
+
+Diff `dist/*.d.ts` against a build from before the change: only the component's
+file should differ. v4's template checks are always strict, so new errors are
+possible.
+
+A trial on a scratch copy on 2026-12-31 (TypeScript 7.1.2, `@vue/content-mapper`
+4.0.0-alpha.21) emitted all declarations, with both renderers' `build:types`
+passing and renderer-cytoscape type-checking with 0 errors.
+
+### Outside this repo
+
+`editor-formulavize` builds with `vue-tsc --noEmit` and is blocked separately:
+`typescript-eslint` peers `typescript <6.1.0`. The mapper's README covers that
+case by installing TypeScript 7.1 under the alias `@typescript/native`
+(`@typescript/native@npm:typescript@^7.1`) while `typescript` stays on 6.
 
 ## Testing instructions
 
