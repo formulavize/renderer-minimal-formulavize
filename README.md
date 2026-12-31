@@ -1,5 +1,7 @@
 # @formulavize/renderer-minimal-formulavize
 
+[![npm version](https://img.shields.io/npm/v/@formulavize/renderer-minimal-formulavize)](https://www.npmjs.com/package/@formulavize/renderer-minimal-formulavize)
+
 A minimal [formulavize](https://github.com/formulavize/editor-formulavize)
 renderer that draws a compiled fiz `Dag` as a plain-text summary.
 
